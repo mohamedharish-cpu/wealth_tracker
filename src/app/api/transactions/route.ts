@@ -14,14 +14,13 @@ export async function POST(request: Request) {
 
     const notificationText = body?.notificationText || body?.text || JSON.stringify(body) || "UPI Transaction";
 
-    // 1. Robust Amount Extraction (Finds ₹, Rs, INR or any valid number in text)
+    // 1. Robust Amount Extraction
     const amountMatch = notificationText.match(/(?:[₹]|Rs\.?|INR)\s*([0-9,]+(\.\d+)?)/i);
     let amount = 0;
     
     if (amountMatch && amountMatch[1]) {
       amount = parseFloat(amountMatch[1].replace(/,/g, ''));
     } else {
-      // Fallback: extract any number if explicit currency symbol is missing
       const fallbackMatch = notificationText.match(/\b([0-9]+(\.\d+)?)\b/);
       amount = fallbackMatch ? parseFloat(fallbackMatch[1]) : 1;
     }
@@ -43,11 +42,15 @@ export async function POST(request: Request) {
       icon = "paytm";
     }
 
-    // 3. Name Extraction
+    // 3. Dynamic Name Extraction (Supports ANY sender automatically)
     let name = "UPI Payment";
-    const nameMatch = notificationText.match(/(?:from|to)\s+([a-zA-Z0-9.\s]+?)(?:\s+via|\s+successfully|\.|$)/i);
-    if (nameMatch && nameMatch[1]) {
-      name = nameMatch[1].trim();
+    const fromMatch = notificationText.match(/(?:from|by)\s+([a-zA-Z0-9.\s]+?)(?:\s+via|\s+successfully|\.|$)/i);
+    const sentMatch = notificationText.match(/^([a-zA-Z0-9.\s]+?)\s+sent\s+you/i);
+
+    if (fromMatch && fromMatch[1]) {
+      name = fromMatch[1].trim();
+    } else if (sentMatch && sentMatch[1]) {
+      name = sentMatch[1].trim();
     }
 
     // Insert into Neon Database
