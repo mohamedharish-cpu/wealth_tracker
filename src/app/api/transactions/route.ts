@@ -14,12 +14,20 @@ export async function POST(request: Request) {
 
     const notificationText = body?.notificationText || body?.text || JSON.stringify(body) || "UPI Transaction";
 
-    // 1. Safe Amount Extraction
+    // 1. Robust Amount Extraction (Finds ₹, Rs, INR or any valid number in text)
     const amountMatch = notificationText.match(/(?:[₹]|Rs\.?|INR)\s*([0-9,]+(\.\d+)?)/i);
-    let amount = amountMatch ? parseFloat(amountMatch[1].replace(/,/g, '')) : 2; // Default to 2 if not found
+    let amount = 0;
+    
+    if (amountMatch && amountMatch[1]) {
+      amount = parseFloat(amountMatch[1].replace(/,/g, ''));
+    } else {
+      // Fallback: extract any number if explicit currency symbol is missing
+      const fallbackMatch = notificationText.match(/\b([0-9]+(\.\d+)?)\b/);
+      amount = fallbackMatch ? parseFloat(fallbackMatch[1]) : 1;
+    }
 
     const isReceived = /received|from|credited/i.test(notificationText);
-    if (!isReceived && amount > 0) {
+    if (!isReceived && /paid|sent|debited/i.test(notificationText)) {
       amount = -Math.abs(amount);
     } else {
       amount = Math.abs(amount);
@@ -27,35 +35,31 @@ export async function POST(request: Request) {
 
     // 2. App Detection
     let icon = "upi";
-    let appName = "UPI Payment";
     if (/gpay|google pay/i.test(notificationText)) {
       icon = "gpay";
-      appName = "Google Pay";
     } else if (/phonepe/i.test(notificationText)) {
       icon = "phonepe";
-      appName = "PhonePe";
     } else if (/paytm/i.test(notificationText)) {
       icon = "paytm";
-      appName = "Paytm";
     }
 
     // 3. Name Extraction
-    let name = appName;
-    const nameMatch = notificationText.match(/(?:from|to)\s+([a-zA-Z\s]+?)(?:\s+via|\s+successfully|\.|$)/i);
+    let name = "UPI Payment";
+    const nameMatch = notificationText.match(/(?:from|to)\s+([a-zA-Z0-9.\s]+?)(?:\s+via|\s+successfully|\.|$)/i);
     if (nameMatch && nameMatch[1]) {
       name = nameMatch[1].trim();
     }
 
-    // Insert into database safely
+    // Insert into Neon Database
     await db.insert(transactions).values({
       name: name.substring(0, 50),
       subtitle: notificationText.substring(0, 255),
       icon: icon,
-      amount: Math.round(amount), // Ensures integer format for Neon
+      amount: Math.round(amount),
       category: "upi",
     });
 
-    return NextResponse.json({ success: true, message: "Saved successfully!" }, { status: 200 });
+    return NextResponse.json({ success: true, message: "Transaction processed successfully!" }, { status: 200 });
   } catch (error) {
     console.error("Error inserting transaction:", error);
     return NextResponse.json({ success: false, error: String(error) }, { status: 500 });
