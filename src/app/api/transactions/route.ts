@@ -42,15 +42,21 @@ export async function POST(request: Request) {
       icon = "paytm";
     }
 
-    // 3. Dynamic Name Extraction (Supports ANY sender automatically)
+    // 3. Smart Name Extraction (Ignores app names like PhonePe, GPay, etc.)
     let name = "UPI Payment";
     const fromMatch = notificationText.match(/(?:from|by)\s+([a-zA-Z0-9.\s]+?)(?:\s+via|\s+successfully|\.|$)/i);
     const sentMatch = notificationText.match(/^([a-zA-Z0-9.\s]+?)\s+sent\s+you/i);
 
     if (fromMatch && fromMatch[1]) {
-      name = fromMatch[1].trim();
+      const extracted = fromMatch[1].trim();
+      if (!/phonepe|gpay|google pay|paytm|upi/i.test(extracted)) {
+        name = extracted;
+      }
     } else if (sentMatch && sentMatch[1]) {
-      name = sentMatch[1].trim();
+      const extracted = sentMatch[1].trim();
+      if (!/phonepe|gpay|google pay|paytm|upi/i.test(extracted)) {
+        name = extracted;
+      }
     }
 
     // Insert into Neon Database
